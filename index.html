@@ -1,0 +1,755 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MST Dojo</title>
+<style>
+  :root {
+    --ink: #1f2328; --muted: #656d76; --line: #d0d7de; --bg: #f6f8fa; --card: #fff;
+    --accent: #2563eb; --sel: #f59e0b; --ok: #1b7f2a; --bad: #b42318;
+    --tree: #1b7f2a; --treefill: #c9ecd0; --pq: #c2620a;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--ink); background: var(--bg); }
+  header { padding: .8rem 1rem .4rem; max-width: 1280px; margin: 0 auto; }
+  h1 { font-size: 1.35rem; margin: 0 0 .25rem; }
+  .prompt { margin: 0; max-width: 64rem; line-height: 1.4; }
+  .meta { color: var(--muted); font-size: .9rem; margin-top: .3rem; }
+  .wrap { max-width: 1280px; margin: 0 auto; padding: .5rem 1rem 1.5rem; }
+  .board { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(180px, .55fr) minmax(220px, .75fr); gap: 1rem; }
+  @media (max-width: 900px) { .board { grid-template-columns: 1fr 1fr; } .board > .graphcard { grid-column: 1 / -1; } }
+  @media (max-width: 560px) { .board { grid-template-columns: 1fr; } }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: .75rem; }
+  .card h2 { font-size: 1rem; margin: 0 0 .5rem; display: flex; align-items: center; gap: .4rem; }
+  .card h2 .sp { flex: 1; }
+  .bar { display: flex; flex-wrap: wrap; gap: .4rem .6rem; align-items: center; margin-bottom: .5rem; }
+  .bar .grow { flex: 1; }
+  button { font: inherit; font-size: .92rem; padding: .35rem .7rem; border: 1px solid #b6bec8; border-radius: 6px; background: #fff; cursor: pointer; color: var(--ink); }
+  button:hover:not(:disabled) { background: #eef2f6; }
+  button:disabled { opacity: .45; cursor: default; }
+  button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button.primary:hover:not(:disabled) { background: #1d4ed8; }
+  button[aria-pressed=true] { background: #1f2328; border-color: #1f2328; color: #fff; }
+  select, input[type=text] { font: inherit; font-size: .92rem; padding: .3rem .4rem; border: 1px solid #b6bec8; border-radius: 6px; }
+  /* graph */
+  #graph { width: 100%; height: auto; display: block; touch-action: none; user-select: none; -webkit-user-select: none; }
+  .node circle { stroke: #333; stroke-width: 2; }
+  .node text { font-weight: 700; font-size: 17px; text-anchor: middle; dominant-baseline: central; pointer-events: none; }
+  .node.clickable circle { cursor: pointer; }
+  .node.last circle { stroke: var(--sel); stroke-width: 5; }
+  .node.bounce circle { animation: shake .35s; stroke: var(--bad); stroke-width: 4; }
+  .node.press circle { stroke: var(--accent); stroke-width: 7; }
+  .node.pressbad circle { stroke: var(--bad); stroke-width: 7; }
+  .ed line.vis { stroke: #8c959f; stroke-width: 2.5; }
+  .ed.tree line.vis { stroke: var(--tree); stroke-width: 7; }
+  .ed.queued line.vis { stroke: var(--pq); stroke-width: 4; }
+  .ed.skipped line.vis { stroke: #c4cbd3; stroke-width: 2; stroke-dasharray: 5 5; }
+  .ed.cross line.vis { stroke: var(--accent); stroke-dasharray: 9 5; stroke-width: 3; }
+  .ed.sel line.halo { stroke: var(--sel); stroke-width: 16; opacity: .55; }
+  .ed.bounce line.halo { stroke: var(--bad); stroke-width: 14; opacity: .5; }
+  .ed.press line.halo { stroke: var(--accent); stroke-width: 18; opacity: .5; }
+  .ed.pressbad line.halo { stroke: var(--bad); stroke-width: 18; opacity: .5; }
+  .ed line.halo { stroke: transparent; stroke-width: 0; }
+  .ed line.ans { stroke: #22c55e; stroke-width: 14; opacity: .35; }
+  .ed line.hit { stroke: transparent; stroke-width: 18; cursor: pointer; }
+  .ed .wl rect { fill: #fff; stroke: #8c959f; stroke-width: 1.2; }
+  .ed.tree .wl rect { stroke: var(--tree); stroke-width: 2; fill: #eaf7ed; }
+  .ed.queued .wl rect { stroke: var(--pq); stroke-width: 2; fill: #fff4e5; }
+  .ed.skipped .wl rect { stroke: #c4cbd3; }
+  .ed.skipped .wl text { fill: #9aa4af; }
+  .ed .wl text { font-size: 14px; font-weight: 700; text-anchor: middle; dominant-baseline: central; pointer-events: none; }
+  .ed .wl { cursor: pointer; }
+  .wm { font-size: 30px; font-weight: 800; fill: #1f2328; opacity: .07; text-anchor: middle; pointer-events: none; }
+  button.press, .chip.press { box-shadow: 0 0 0 3px #fff, 0 0 0 7px var(--accent) !important; animation: pulse .65s ease-out; }
+  button.pressbad, .chip.pressbad { box-shadow: 0 0 0 3px #fff, 0 0 0 7px var(--bad) !important; animation: pulse .65s ease-out; }
+  @keyframes pulse { 0% { box-shadow: 0 0 0 3px #fff, 0 0 0 16px rgba(37,99,235,.15); } }
+  @keyframes shake { 25% { transform: translateX(-4px); } 75% { transform: translateX(4px); } }
+  #cursor { position: fixed; z-index: 60; width: 28px; height: 28px; border-radius: 50%; border: 3px solid var(--accent); background: rgba(37,99,235,.18); pointer-events: none; transform: translate(-50%, -50%); transition: left .32s ease, top .32s ease; display: none; }
+  #cursor.click { animation: click .28s ease-in-out .3s; }
+  #cursor.bad { border-color: var(--bad); background: rgba(180,35,24,.18); }
+  @keyframes click { 50% { transform: translate(-50%, -50%) scale(.55); } }
+  @media (prefers-reduced-motion: reduce) { #cursor { transition: none; } #cursor.click, button.press, .chip.press { animation: none; } }
+  .narr { margin-top: .5rem; padding: .5rem .7rem; border-left: 4px solid var(--accent); background: #f3f7ff; border-radius: 6px; font-size: 1rem; min-height: 2.4rem; }
+  body:not(.demo) .narr { display: none; }
+  body.demo #steplog, body.demo #pbInfo { display: none; }
+  .vrow { display: flex; flex-wrap: wrap; gap: .3rem; align-items: center; margin-top: .4rem; font-size: .88rem; }
+  .vrow .lbl { color: var(--muted); margin-right: .2rem; }
+  .hint { color: var(--muted); font-size: .85rem; margin: .4rem 0 0; }
+  /* chips: edges (and vertices, before Prim starts) */
+  .chip { display: inline-flex; align-items: center; gap: .3rem; padding: .2rem .25rem .2rem .5rem; border-radius: 999px; border: 2px solid #8c959f; background: #fff; color: #111; font-weight: 600; font-size: .9rem; touch-action: none; user-select: none; -webkit-user-select: none; white-space: nowrap; }
+  .chip .w { display: inline-block; min-width: 1.6rem; text-align: center; border-radius: 999px; background: #1f2328; color: #fff; padding: .05rem .35rem; font-size: .85rem; }
+  .chip.vx { width: 2.2rem; height: 2.2rem; padding: 0; justify-content: center; border-color: #333; font-weight: 700; }
+  .chip.tree { border-color: var(--tree); background: #eaf7ed; }
+  .chip.queued { border-color: var(--pq); background: #fff4e5; }
+  .chip.skipped { border-color: #c4cbd3; color: #6e7781; background: #f6f8fa; }
+  .chip.skipped .w { background: #9aa4af; }
+  .chip.sel { outline: 4px solid var(--sel); outline-offset: 1px; }
+  .chip.bounce { animation: shake .35s; border-color: var(--bad); }
+  span.chip { cursor: default; }
+  button.chip { cursor: pointer; }
+  #ghost { position: fixed; pointer-events: none; z-index: 50; display: none; transform: translate(-50%, -50%); }
+  #ghost .chip { box-shadow: 0 4px 12px rgba(0,0,0,.25); }
+  .drop { border: 2px dashed transparent; border-radius: 8px; padding: .45rem; background: #f8fafc; min-height: 3rem; }
+  .drop.dropok { border-color: var(--accent); background: #e8f0fe; }
+  .seq { display: flex; flex-wrap: wrap; gap: .35rem; align-items: center; }
+  .col { display: flex; flex-direction: column; gap: .3rem; align-items: flex-start; }
+  .col .row { display: flex; gap: .4rem; align-items: center; }
+  .col .row .n { font-size: .75rem; color: var(--muted); width: 1.3rem; text-align: right; font-variant-numeric: tabular-nums; }
+  .empty { color: var(--muted); font-size: .85rem; font-style: italic; }
+  .section-label { font-size: .82rem; color: var(--muted); margin: .7rem 0 .25rem; }
+  .total { font-size: .9rem; margin-top: .4rem; }
+  .actions { display: flex; gap: .4rem; flex-wrap: wrap; margin-top: .55rem; }
+  /* feedback */
+  #feedback { margin-top: .6rem; }
+  .fb { border-radius: 8px; padding: .55rem .7rem; margin-bottom: .45rem; font-size: .92rem; line-height: 1.35; }
+  .fb.ok { background: #e8f5ea; color: var(--ok); }
+  .fb.bad { background: #fdecea; color: var(--bad); }
+  .fb.info { background: #eef2f6; color: var(--ink); }
+  /* playback */
+  #playback { display: none; margin-bottom: 1rem; }
+  body.pb #playback { display: block; }
+  body.pb .editonly { display: none !important; }
+  body:not(.pb) .pbonly { display: none !important; }
+  .scrub { display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; }
+  .scrub input[type=range] { flex: 1; min-width: 10rem; }
+  #steplog { max-height: 14rem; overflow: auto; margin: .5rem 0 0; padding: 0; list-style: none; font-size: .88rem; border-top: 1px solid var(--line); }
+  #steplog li { padding: .2rem .35rem; border-bottom: 1px solid #eef0f2; cursor: pointer; display: flex; gap: .5rem; }
+  #steplog li .t { color: var(--muted); font-variant-numeric: tabular-nums; min-width: 3.2rem; }
+  #steplog li.cur { background: #e8f0fe; }
+  #steplog li.future { color: #9aa4af; }
+  #steplog li.x span:last-child { color: var(--bad); }
+  .banner { background: #fff7e0; border: 1px solid #f2d38a; border-radius: 8px; padding: .5rem .7rem; margin-bottom: .6rem; font-size: .92rem; }
+  .summary { display: grid; grid-template-columns: max-content 1fr; gap: .15rem .8rem; font-size: .9rem; margin: .5rem 0; }
+  .summary dt { color: var(--muted); } .summary dd { margin: 0; }
+  .warn { color: var(--bad); font-weight: 600; }
+  #controls { margin-top: 1rem; }
+  #submitBox { margin-top: .75rem; border-top: 1px solid var(--line); padding-top: .65rem; }
+  #submitBox h3 { margin: 0 0 .45rem; font-size: 1rem; }
+  #submitBox label { display: block; font-size: .9rem; margin-bottom: .2rem; }
+  #submitBox input[type=text] { width: 100%; max-width: 30rem; }
+  #submitBox textarea { width: 100%; font: .85rem ui-monospace, Menlo, monospace; padding: .4rem; border: 1px solid #b6bec8; border-radius: 6px; resize: vertical; }
+  #submitBox .row { display: flex; gap: .5rem; margin-top: .4rem; flex-wrap: wrap; }
+  #nameInput.need { border-color: var(--bad); outline: 2px solid #f5c2bd; }
+  footer { text-align: center; color: var(--muted); font-size: .8rem; padding-bottom: 1rem; }
+  footer a { color: var(--muted); }
+</style>
+</head>
+<body>
+<header>
+  <h1 id="title">MST Dojo</h1>
+  <p class="prompt" id="prompt"></p>
+  <div class="meta" id="meta"></div>
+</header>
+
+<div class="wrap">
+  <div class="card" id="playback">
+    <div class="banner" id="pbBanner"></div>
+    <div class="scrub">
+      <button id="pbFirst" title="Start" aria-label="Start">⏮</button>
+      <button id="pbPrev" title="Back one step" aria-label="Back one step">◀</button>
+      <button id="pbPlay">▶ Play</button>
+      <button id="pbNext" title="Forward one step" aria-label="Forward one step">▶</button>
+      <button id="pbLast" title="Final answer" aria-label="Final answer">⏭</button>
+      <input type="range" id="pbRange" min="0" max="0" value="0" aria-label="Step">
+      <label class="meta" style="margin:0">Speed <select id="pbSpeed"><option value="0.5">Slow</option><option value="1" selected>Normal</option><option value="2">Fast</option></select></label>
+    </div>
+    <div class="meta" id="pbInfo"></div>
+    <div class="narr" id="narr" aria-live="polite"></div>
+    <div id="pbSummary"></div>
+    <ul id="steplog"></ul>
+    <div class="bar" style="margin-top:.6rem">
+      <span class="grow"></span>
+      <button id="pbContinue" class="pbonly">Keep working from this step</button>
+    </div>
+  </div>
+
+  <div class="board">
+    <section class="card graphcard" id="graphCard">
+      <div class="bar">
+        <span class="editonly bar" id="practiceBar" style="margin:0">
+          <label>Algorithm <select id="algSel"><option value="k">Kruskal</option><option value="p">Prim (lazy)</option></select></label>
+          <label>Vertices <select id="sizeSel"></select></label>
+          <button id="newGraphBtn">New graph</button>
+        </span>
+        <span class="grow"></span>
+        <button id="hintBtn" aria-pressed="false"></button>
+      </div>
+      <svg id="graph" viewBox="0 0 600 480" role="img" aria-label="Weighted graph"></svg>
+      <div class="vrow" id="vrow"></div>
+      <p class="hint editonly" id="hint"></p>
+    </section>
+
+    <section class="card">
+      <h2 id="midTitle"></h2>
+      <div class="drop" id="mid"></div>
+      <div class="actions editonly">
+        <button id="addBtn" class="primary" title="Take the selected edge into the tree">Add to tree →</button>
+        <button id="skipBtn" title="Take the selected edge and leave it out">Skip ✗</button>
+      </div>
+      <p class="hint editonly" id="selNote"></p>
+    </section>
+
+    <section class="card">
+      <h2>Minimum spanning tree</h2>
+      <div class="drop" data-drop="tree" id="treeBin"></div>
+      <div class="total" id="treeTotal"></div>
+      <div class="section-label">Skipped</div>
+      <div class="drop" data-drop="skip" id="skipBin"></div>
+    </section>
+  </div>
+
+  <div class="card" id="controls">
+    <div class="bar editonly">
+      <button id="undoBtn" title="Undo (⌘Z / Ctrl+Z)">↶ Undo</button>
+      <button id="resetBtn">Start over</button>
+      <span class="grow"></span>
+      <button id="demoBtn" title="A link that plays a correct run on this graph">Demo link…</button>
+      <button id="checkBtn">Check</button>
+      <button id="showAnsBtn" title="Highlight a minimum spanning tree">Show answer</button>
+      <button id="submitBtn" class="primary">Submit…</button>
+    </div>
+    <div id="feedback" aria-live="polite"></div>
+    <div id="submitBox" hidden>
+      <h3>Submit your answer</h3>
+      <label for="nameInput">Your name, as it appears in Canvas</label>
+      <input type="text" id="nameInput" autocomplete="name">
+      <p class="meta">🔒 Your name stays in this browser. This page never sends it to or stores it on any server; it appears only in the submission link, which you choose to paste into Canvas.</p>
+      <p id="submitWarn" class="warn"></p>
+      <button id="makeLinkBtn" class="primary">Create my submission link</button>
+      <div id="linkArea" hidden>
+        <p>Copy this link and paste it into your Canvas answer. It records your graph and every step you took, with timing, so your instructor can play it back.</p>
+        <textarea id="submitLink" rows="4" readonly></textarea>
+        <div class="row"><button id="copyBtn" class="primary">Copy link</button><button id="openLinkBtn">Open playback</button></div>
+        <p class="meta" id="copyMsg"></p>
+      </div>
+    </div>
+  </div>
+</div>
+<footer>COMP 220 · <a href="#" id="keyLink">instructor</a></footer>
+<div id="ghost"></div>
+<div id="cursor" aria-hidden="true"></div>
+
+<script src="dojo-core.js"></script>
+<script src="mst-core.js"></script>
+<script>
+(function () {
+'use strict';
+var esc = DOJO.esc, fmtT = DOJO.fmtT;
+function $(id) { return document.getElementById(id); }
+
+/* ================= link ================= */
+var Q = {};
+function buildHash(extra) { return DOJO.buildHash(Object.assign({}, Q, extra || {}), MST.FIELDS, MST.seal); }
+/* Exam work is also kept in this browser, because inside a Canvas iframe a
+   reload or moving between quiz questions reloads the original link.      */
+function workKey(q) { return 'mst_work|' + (q.alg || 'k') + '|' + q.s + '|' + q.n + '|' + (q.g || '') + '|' + (q.lock || '') + '|' + (q.per || ''); }
+function exam() { return !!(Q.lock || Q.per); }
+function saveHash() {
+  var h = buildHash(); history.replaceState(null, '', h);
+  if (!playback && exam()) { try { localStorage.setItem(workKey(Q), h); } catch (e) {} }
+}
+
+/* ================= state ================= */
+var instructor = false, playback = false, G, ALG, TRUE, START, ops = [], RP, view = 0, lastT = Date.now();
+var demo = false, demoBad = false, speed = 1, pressing = false, hintOn = false, showAns = false, playTimer = null, sealBad = false, sealDropped = false, restored = false;
+var sel = -1, bounceE = -1, bounceV = -1, bounceTimer = null;
+var PALETTE = ['#4e79a7', '#f28e2b', '#59a14f', '#e15759', '#76b7b2', '#edc948', '#b07aa1', '#ff9da7', '#9c755f', '#86bcb6', '#d37295', '#8cd17d'];
+function textOn(hex) { var r = parseInt(hex.slice(1, 3), 16), g = parseInt(hex.slice(3, 5), 16), b = parseInt(hex.slice(5, 7), 16); return (r * .299 + g * .587 + b * .114) > 150 ? '#111' : '#fff'; }
+function cur() { return RP.states[view]; }
+function prim() { return ALG === 'p'; }
+
+function load() {
+  Q = DOJO.readHash(location.hash);
+  demo = Q.demo === '1'; demoBad = demo && !MST.demoOk(Q);
+  if (demoBad) demo = false;
+  if (Q.demo) { delete Q.demo; delete Q.dz; }
+  playback = Q.p === '1' || demo;
+  restored = false;
+  Q.alg = MST.algOf(Q);
+  if (!playback && exam() && !Q.a && !Q.name && !Q.r) {
+    var saved = null; try { saved = localStorage.getItem(workKey(Object.assign({}, Q, { n: Q.g ? Q.n : String(MST.clampN(Q.n)) }))); } catch (e) {}
+    var R2 = saved ? DOJO.readHash(saved) : null;
+    if (R2 && (R2.r || R2.name) && MST.sealOk(R2)) { Q = R2; restored = !!R2.name; }
+  }
+  if (!playback && Q.per && !Q.r && !Q.name) Q.r = DOJO.practiceSeed();
+  if (!playback && !Q.t0) Q.t0 = Date.now().toString(36);
+  if (!Q.s && !Q.g) { Q.s = DOJO.practiceSeed(); Q.n = Q.n || '8'; }
+  if (!Q.v) Q.v = '1';
+  if (!Q.g) Q.n = String(MST.clampN(Q.n));
+  ALG = MST.algOf(Q);
+  G = MST.graphOf(Q);
+  TRUE = MST.mst(G); START = MST.startOf(Q, G);
+  sealBad = !MST.sealOk(Q);
+  sealDropped = false;
+  if (sealBad && !playback && Q.a) { delete Q.a; sealDropped = true; }
+  ops = demo ? MST.demoRun(G, ALG, START) : MST.decodeOps(Q.a);
+  RP = MST.replay(G, ALG, ops, START);
+  view = demo ? 0 : ops.length;
+  var sumDt = ops.reduce(function (t, o) { return t + o.dt; }, 0), t0ms = Q.t0 ? parseInt(Q.t0, 36) : NaN;
+  lastT = !isNaN(t0ms) && t0ms + sumDt * 1000 <= Date.now() ? t0ms + sumDt * 1000 : Date.now();
+  showAns = false; hintOn = false; sel = -1; stopPlay();
+  $('submitBox').hidden = true; $('linkArea').hidden = true;
+  document.body.classList.toggle('pb', playback);
+  document.body.classList.toggle('demo', demo);
+  if (!playback) saveHash();
+  setupChrome();
+  renderAll();
+  $('feedback').innerHTML = '';
+  if (!TRUE.spanning) $('feedback').innerHTML = '<div class="fb bad">This graph is not connected, so it has no spanning tree. Check the link.</div>';
+  if (restored) $('feedback').innerHTML = '<div class="fb info">Restored the saved work for <b>' + esc(Q.name) + '</b> on this computer. Not you? <button id="freshBtn">Start fresh</button></div>';
+  if (sealDropped) $('feedback').innerHTML = '<div class="fb bad">The steps in this link were edited by hand, so they were not loaded. Start from the beginning.</div>';
+  if (demoBad) $('feedback').innerHTML = '<div class="fb bad">This demo link is not valid (it was edited, or it points at an exam graph), so here is the exercise instead.</div>';
+  if (demo) { setNarr(); setTimeout(function () { if (demo && !playTimer && view === 0) $('pbPlay').click(); }, 1200); }
+}
+document.addEventListener('click', function (ev) {
+  if (ev.target.id !== 'freshBtn') return;
+  try { localStorage.removeItem(workKey(Q)); } catch (e) {}
+  var base = {}; ['v', 'alg', 's', 'n', 'g', 'st', 'lock', 'per'].forEach(function (k) { if (Q[k]) base[k] = Q[k]; });
+  Q = base; history.replaceState(null, '', buildHash()); load();
+});
+function canSeeAnswers() { return instructor || demo || DOJO.isPracticeSeed(Q); }
+
+function setupChrome() {
+  $('keyLink').parentNode.style.display = exam() && !playback && !instructor ? 'none' : '';
+  $('practiceBar').style.display = exam() || Q.g ? 'none' : '';
+  $('checkBtn').style.display = canSeeAnswers() ? '' : 'none';
+  $('showAnsBtn').style.display = canSeeAnswers() ? '' : 'none';
+  $('hintBtn').style.display = canSeeAnswers() ? '' : 'none';
+  $('hintBtn').textContent = prim() ? 'Show the cut' : 'Color the trees';
+  $('hintBtn').title = prim() ? 'Shade the tree and dash every edge that leaves it' : 'Color each vertex by the tree (of the forest) it belongs to';
+  $('demoBtn').style.display = canSeeAnswers() && !exam() ? '' : 'none';
+  if (!canSeeAnswers()) hintOn = false;
+  $('algSel').value = ALG;
+  var ss = $('sizeSel'); ss.innerHTML = '';
+  for (var k = 5; k <= 12; k++) { var o = document.createElement('option'); o.value = k; o.textContent = k; if (String(k) === Q.n) o.selected = true; ss.appendChild(o); }
+  if (document.activeElement !== $('nameInput')) $('nameInput').value = Q.name || '';
+  if (!playback && exam()) $('nameInput').placeholder = 'Required';
+  $('title').textContent = 'MST Dojo · ' + (prim() ? 'Prim\'s algorithm (lazy)' : 'Kruskal\'s algorithm');
+  $('prompt').innerHTML = prim()
+    ? 'Find a <b>minimum spanning tree</b> of this weighted graph with <b>Prim\'s algorithm</b> (the lazy version), carrying out each step yourself. ' +
+      (START !== null ? 'Start the tree at <b>' + START + '</b>' : 'Start the tree at any vertex') + ' and put its edges on the <i>priority queue</i>. ' +
+      'Then repeatedly take the smallest edge off the queue: add it to the tree, or skip it, and when a vertex joins the tree, queue its edges.'
+    : 'Find a <b>minimum spanning tree</b> of this weighted graph with <b>Kruskal\'s algorithm</b>, carrying out each step yourself. ' +
+      'Take the edges one at a time, lightest first, and for each one decide: <i>add</i> it to the tree, or <i>skip</i> it.';
+  $('midTitle').textContent = prim() ? 'Priority queue' : 'Edges left';
+  $('mid').setAttribute('data-drop', prim() ? 'pq' : 'pool');
+  var meta = [];
+  if (Q.name) meta.push('Student: <b>' + esc(Q.name) + '</b>');
+  meta.push((Q.g ? 'Given graph' : 'Graph <code>' + esc(Q.s) + '</code>') + ', ' + G.n + ' vertices, ' + G.edges.length + ' edges');
+  if (exam()) meta.push('exam mode');
+  if (instructor) meta.push('instructor view');
+  $('meta').innerHTML = meta.join(' · ');
+  $('pbContinue').style.display = exam() ? 'none' : '';
+  if (demo) {
+    $('pbBanner').innerHTML = '<div style="font-size:1.35rem;font-weight:700;margin-bottom:.2rem">Demo: a correct run</div>' +
+      (prim() ? 'Lazy Prim: queue each new tree vertex\'s edges, then take the smallest edge off the queue.' : 'Kruskal: edges in order of weight, each added unless it closes a cycle.') +
+      ' The circle shows each button, edge or vertex being clicked. Pause, step with ◀ ▶, or drag the slider at any time.';
+    document.title = 'MST Dojo demo';
+  } else if (playback) {
+    var when = DOJO.toDate(Q.at);
+    $('pbBanner').innerHTML =
+      '<div style="font-size:1.35rem;font-weight:700;margin-bottom:.2rem">' + (Q.name ? esc(Q.name) : '<i style="color:var(--bad)">(no name given)</i>') + '</div>' +
+      '<b>Playback</b> of a submitted answer (' + MST.ALG_TEXT[ALG] + ')' + (when ? ', submitted ' + when.toLocaleString() : '') + '. Step through it with the controls; this view is read-only.' +
+      (!exam() ? '<div class="fb info" style="margin:.5rem 0 0">Practice-mode link (no <code>lock=1</code>): not taken from an exam link.</div>' : '') +
+      (sealBad ? '<div class="fb bad" style="margin:.5rem 0 0"><b>⚠ This link was edited after it was created.</b> Its steps, times and answer may not be what the student actually did in the page.</div>' : '');
+    document.title = (Q.name || 'No name') + ' · MST Dojo answer';
+  } else document.title = 'MST Dojo';
+}
+
+/* ================= moves ================= */
+function attempt(op) {
+  if (playback) return false;
+  if (view !== ops.length) view = ops.length;
+  var why = MST.whyNot(G, cur(), op, START);
+  if (why) op.x = true;
+  record(op);
+  if (why) {
+    bounceE = op.op !== 'm' && op.v != null ? op.v : -1; bounceV = op.op === 'm' ? op.v : -1;
+    $('feedback').innerHTML = '<div class="fb bad">✗ ' + esc(why) + '</div>';
+    clearTimeout(bounceTimer); bounceTimer = setTimeout(function () { bounceE = bounceV = -1; renderAll(); }, 500);
+    renderAll();
+    return false;
+  }
+  return true;
+}
+function record(op) {
+  var now = Date.now(); op.dt = Math.max(0, Math.round((now - lastT) / 1000)); lastT = now;
+  ops.push(op);
+  RP = MST.replay(G, ALG, ops, START);
+  view = ops.length;
+  if (!op.x && (op.op === 'a' || op.op === 's' || op.op === 'r' || op.op === 'u')) sel = -1;
+  Q.a = MST.encodeOps(ops);
+  saveHash();
+  $('linkArea').hidden = true;
+  $('feedback').innerHTML = '';
+  var s = cur();
+  if (s.done && !op.x) $('feedback').innerHTML = '<div class="fb info">The tree has <b>' + s.tree.length + '</b> edges, one fewer than the number of vertices, so it spans the graph. Total weight <b>' + weightOf(s) + '</b>. ' + (canSeeAnswers() ? 'Press Check, or Submit.' : 'Submit when you are ready.') + '</div>';
+  if (!$('submitBox').hidden) submitWarn();
+  renderAll();
+}
+function weightOf(s) { return s.tree.reduce(function (t, i) { return t + G.edges[i][2]; }, 0); }
+/* What a plain click on an edge does: Prim queues an edge that is not on the
+   queue; otherwise a click selects it, ready for Add / Skip.               */
+function clickEdge(i) {
+  if (playback) return;
+  var s = cur();
+  if (s.considered[i]) return;   // already in the tree or skipped
+  if (prim() && s.pq.indexOf(i) < 0) { attempt({ op: 'q', v: i }); return; }
+  sel = sel === i ? -1 : i; renderAll();
+}
+function clickVertex(v) { if (!playback && prim() && !cur().marked.some(Boolean)) attempt({ op: 'm', v: v }); }
+
+/* ================= rendering ================= */
+var svg = $('graph'), NS = 'http://www.w3.org/2000/svg', R = 19;
+function el(tag, attrs, parent) { var e = document.createElementNS(NS, tag); for (var k in attrs) e.setAttribute(k, attrs[k]); if (parent) parent.appendChild(e); return e; }
+function edgeState(s, i) { return s.inTree[i] ? 'tree' : s.skipped.indexOf(i) >= 0 ? 'skipped' : s.pq.indexOf(i) >= 0 ? 'queued' : 'new'; }
+function renderGraph() {
+  var s = cur();
+  svg.innerHTML = '';
+  if (playback && !demo) {   // watermark: whose answer this is
+    var wm = el('text', { class: 'wm', x: 300, y: 240, transform: 'rotate(-24 300 240)' }, svg);
+    var when = DOJO.toDate(Q.at);
+    wm.textContent = (Q.name || 'no name') + (when ? ' · ' + when.toLocaleDateString() : '');
+  }
+  var F = !prim() && hintOn ? MST.forest(G, s) : null, compIdx = {};
+  if (F) { var k = 0; F.forEach(function (r) { if (!(r in compIdx)) compIdx[r] = k++; }); }
+  var ansSet = new Set(showAns ? TRUE.edges : []);
+  var eg = el('g', {}, svg);
+  G.edges.forEach(function (e, i) {
+    var a = G.pos[e[0]], b = G.pos[e[1]], st = edgeState(s, i);
+    var cross = prim() && hintOn && st !== 'tree' && s.marked[e[0]] !== s.marked[e[1]];
+    var cls = 'ed ' + st + (cross ? ' cross' : '') + (i === sel ? ' sel' : '') + (i === bounceE ? ' bounce' : '');
+    var g = el('g', { class: cls, 'data-e': i }, eg);
+    var L = { x1: a.x, y1: a.y, x2: b.x, y2: b.y };
+    if (ansSet.has(i)) el('line', Object.assign({ class: 'ans' }, L), g);
+    el('line', Object.assign({ class: 'halo' }, L), g);
+    el('line', Object.assign({ class: 'vis' }, L), g);
+    el('line', Object.assign({ class: 'hit' }, L), g);
+    var mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2, wl = el('g', { class: 'wl', transform: 'translate(' + mx + ',' + my + ')' }, g);
+    var wd = String(e[2]).length * 8.5 + 12;
+    el('rect', { x: -wd / 2, y: -11, width: wd, height: 22, rx: 6 }, wl);
+    el('text', {}, wl).textContent = e[2];
+  });
+  var startable = !playback && prim() && !s.marked.some(Boolean);
+  for (var v = 0; v < G.n; v++) {
+    var p = G.pos[v], fill = '#ffffff';
+    if (prim() && s.marked[v]) fill = 'var(--treefill)';
+    if (F) fill = PALETTE[compIdx[F[v]] % PALETTE.length];
+    var cls = 'node' + (startable ? ' clickable' : '') + (prim() && v === s.last && !s.done ? ' last' : '') + (v === bounceV ? ' bounce' : '');
+    var g2 = el('g', { class: cls, transform: 'translate(' + p.x + ',' + p.y + ')', 'data-v': v }, svg);
+    el('circle', { r: R, fill: fill }, g2);
+    el('text', { fill: F ? textOn(fill) : '#111' }, g2).textContent = v;
+  }
+  svg.setAttribute('aria-label', 'Weighted graph. Edges: ' + G.edges.map(function (e, i) { return e[0] + ' to ' + e[1] + ' weight ' + e[2] + ({ tree: ', in the tree', skipped: ', skipped', queued: ', on the queue', 'new': '' })[edgeState(s, i)]; }).join('; '));
+}
+function chipHTML(i, extra, tag) {
+  var s = cur(), e = G.edges[i], st = edgeState(s, i);
+  var cls = 'chip ' + st + (i === sel ? ' sel' : '') + (i === bounceE ? ' bounce' : '') + (extra ? ' ' + extra : '');
+  var inner = e[0] + '–' + e[1] + ' <span class="w">' + e[2] + '</span>';
+  if (tag === 'span') return '<span class="' + cls + '" data-e="' + i + '">' + inner + '</span>';
+  return '<button class="' + cls + '" data-e="' + i + '" aria-label="Edge ' + e[0] + ' to ' + e[1] + ', weight ' + e[2] + '">' + inner + '</button>';
+}
+function renderBoard() {
+  var s = cur(), started = s.marked.some(Boolean);
+  // keyboard / single-pointer row under the graph
+  var vr = '';
+  if (prim() && !started) {
+    vr = '<span class="lbl">Start the tree at:</span>' + Array.from({ length: G.n }, function (_, v) {
+      return '<button class="chip vx' + (v === bounceV ? ' bounce' : '') + '" data-v="' + v + '" aria-label="Start at vertex ' + v + '">' + v + '</button>';
+    }).join('');
+  } else if (!prim() || !s.done) {
+    var rowEdges = G.edges.map(function (_, i) { return i; }).filter(function (i) { return !s.considered[i]; });
+    if (!prim()) rowEdges = [];   // Kruskal: the pool in the middle is the row
+    if (rowEdges.length) vr = '<span class="lbl">Edges:</span>' + rowEdges.map(function (i) { return chipHTML(i); }).join('');
+  }
+  $('vrow').innerHTML = vr;
+  $('vrow').querySelectorAll('button').forEach(function (b) { b.disabled = playback; });
+  $('hint').textContent = prim()
+    ? (!started ? 'Click a vertex to start the tree there.' : 'Click an edge (in the picture or the row) to put it on the queue, or drag it there. Click an edge on the queue to select it, then Add or Skip (or drag it to the tree or to Skipped).')
+    : 'Click an edge (in the picture or the list) to select it, then Add or Skip, or drag it straight to the tree or to Skipped.';
+  // middle
+  if (prim()) {
+    $('mid').innerHTML = s.pq.length ? '<div class="seq">' + s.pq.map(function (i) { return chipHTML(i); }).join('') + '</div>'
+      : '<span class="empty">' + (started ? (s.done ? 'Not needed any more.' : 'Empty.') : 'Start the tree first.') + '</span>';
+  } else {
+    var left = G.edges.map(function (_, i) { return i; }).filter(function (i) { return !s.considered[i]; });
+    $('mid').innerHTML = left.length ? '<div class="seq">' + left.map(function (i) { return chipHTML(i); }).join('') + '</div>' : '<span class="empty">Every edge considered.</span>';
+  }
+  $('mid').querySelectorAll('button').forEach(function (b) { b.disabled = playback; });
+  var canAct = !playback && sel >= 0 && !s.done;
+  $('addBtn').disabled = $('skipBtn').disabled = !canAct;
+  $('selNote').innerHTML = s.done ? '' : sel >= 0 ? 'Selected: <b>' + esc(MST.eName(G, sel)) + '</b>' : (prim() ? 'Select an edge on the queue.' : 'Select an edge.');
+  // right
+  $('treeBin').innerHTML = s.tree.length ? '<div class="col">' + s.tree.map(function (i, k) { return '<span class="row"><span class="n">' + (k + 1) + '.</span>' + chipHTML(i, '', 'span') + '</span>'; }).join('') + '</div>'
+    : '<span class="empty">Edges you add go here, in order.</span>';
+  $('treeTotal').innerHTML = s.tree.length + ' of ' + (G.n - 1) + ' edges · total weight <b>' + weightOf(s) + '</b>' + (s.done ? ' · <b style="color:var(--ok)">spanning tree complete</b>' : '');
+  $('skipBin').innerHTML = s.skipped.length ? '<div class="seq">' + s.skipped.map(function (i) { return chipHTML(i, '', 'span'); }).join('') + '</div>' : '<span class="empty">none yet</span>';
+  $('undoBtn').disabled = !RP.undoable[ops.length];
+  $('showAnsBtn').textContent = showAns ? 'Hide answer' : 'Show answer';
+  $('hintBtn').setAttribute('aria-pressed', hintOn ? 'true' : 'false');
+}
+function renderPlayback() {
+  if (!playback) return;
+  var rng = $('pbRange'); rng.max = ops.length; rng.value = view;
+  var times = [0]; ops.forEach(function (o, i) { times.push(times[i] + o.dt); });
+  var tot = Q.t0 && Q.at ? Math.max(0, Math.round((parseInt(Q.at, 36) - parseInt(Q.t0, 36)) / 1000)) : null;
+  $('pbInfo').textContent = 'Step ' + view + ' of ' + ops.length + ' · elapsed ' + fmtT(times[view]) + ' of ' + fmtT(times[ops.length]) +
+    (tot != null ? ' · submitted at ' + fmtT(tot) + ' (' + fmtT(Math.max(0, tot - times[ops.length])) + ' after the last step)' : '');
+  var lis = '<li data-k="0" class="' + (view === 0 ? 'cur' : '') + '"><span class="t">0:00</span><span>Start</span></li>';
+  ops.forEach(function (o, i) {
+    var k = i + 1, w = RP.why[i], what = esc(MST.describe(G, o));
+    if (o.x) what = '✗ refused: ' + what + ' (' + esc(w ? w.m : '') + ')';
+    else if (o.forged) what = '⚠ impossible move: ' + what + ' (' + esc(w ? w.m : '') + ')';
+    var cls = (k === view ? 'cur' : k > view ? 'future' : '') + (o.x || o.forged ? ' x' : '');
+    lis += '<li data-k="' + k + '" class="' + cls + '"><span class="t">' + fmtT(times[k]) + '</span><span>' + what + '</span></li>';
+  });
+  var log = $('steplog'); log.innerHTML = lis;
+  var c = log.querySelector('li.cur'); if (c) { var top = c.offsetTop - log.offsetTop; if (top < log.scrollTop || top > log.scrollTop + log.clientHeight - 30) log.scrollTop = top - 60; }
+  $('pbPrev').disabled = $('pbFirst').disabled = view === 0;
+  $('pbNext').disabled = $('pbLast').disabled = view === ops.length;
+  if (!pressing) setNarr();
+}
+function renderSummary() {
+  if (!playback || demo) { $('pbSummary').innerHTML = ''; return; }
+  var A = MST.analyze(location.href), rows = [];
+  function row(k, v) { rows.push('<dt>' + k + '</dt><dd>' + v + '</dd>'); }
+  row('Algorithm', MST.ALG_TEXT[A.alg] + (A.start !== null ? ', from ' + A.start : ''));
+  row('Result', A.done ? '<b style="color:var(--ok)">✓ spanning tree complete</b>: ' + A.placed + ' edges, weight ' + A.weight + (canSeeAnswers() ? (A.weight === A.optWeight ? ' (minimum)' : ' <span class="warn">(minimum is ' + A.optWeight + ')</span>') : '')
+    : '<span class="warn">not finished</span>: ' + A.placed + ' of ' + A.need + ' tree edges');
+  row('Time', fmtT(A.seconds));
+  var c = A.cats, parts = [];
+  Object.keys(c).forEach(function (k) { if (c[k]) parts.push(c[k] + ' ' + MST.CAT_TEXT[k]); });
+  row('Refused moves', A.refused + (parts.length ? ' (' + parts.join(', ') + ')' : '') + (A.undos ? ' · undos: ' + A.undos : '') + (A.restarts ? ' · start overs: ' + A.restarts : ''));
+  row('Avg. pause', 'before an add ' + (A.meanAddWait !== null ? A.meanAddWait.toFixed(1) + 's' : '–') + ', before a skip ' + (A.meanSkipWait !== null ? A.meanSkipWait.toFixed(1) + 's' : '–') + (A.alg === 'p' ? ', before a queue push ' + (A.meanQueueWait !== null ? A.meanQueueWait.toFixed(1) + 's' : '–') : ''));
+  if (A.forged) row('⚠', '<span class="warn">' + A.forged + ' impossible move' + (A.forged > 1 ? 's' : '') + ' in the link</span>');
+  $('pbSummary').innerHTML = '<dl class="summary">' + rows.join('') + '</dl>';
+}
+function renderAll() { renderGraph(); renderBoard(); renderPlayback(); }
+
+/* ================= check (practice / instructor) ================= */
+function check() {
+  var s = cur(), w = weightOf(s), trueSet = new Set(TRUE.edges);
+  if (!s.tree.length) { $('feedback').innerHTML = '<div class="fb info">Nothing in the tree yet. Every move the board accepts is a correct step, so Check mostly tells you how far you are.</div>'; return; }
+  var h = '';
+  if (s.done) h = '<div class="fb ok"><b>All correct!</b> Your tree has ' + s.tree.length + ' edges and weight <b>' + w + '</b>, the minimum.' +
+    (s.tree.some(function (i) { return !trueSet.has(i); }) ? ' (It differs from the tree Show answer draws: with equal weights there can be more than one minimum spanning tree.)' : '') + '</div>';
+  else h = '<div class="fb info">So far so good: every edge in your tree belongs to a minimum spanning tree. <b>' + (G.n - 1 - s.tree.length) + '</b> more edge' + (G.n - 1 - s.tree.length === 1 ? '' : 's') + ' to go; the finished tree weighs <b>' + TRUE.weight + '</b>.</div>';
+  var refused = ops.filter(function (o) { return o.x; }).length;
+  if (refused) h += '<div class="fb info">Refused moves so far: ' + refused + '. They stay in the record.</div>';
+  $('feedback').innerHTML = h;
+}
+
+/* ================= pointer: drag edges onto the board ================= */
+function svgPt(ev) { var pt = svg.createSVGPoint(); pt.x = ev.clientX; pt.y = ev.clientY; return pt.matrixTransform(svg.getScreenCTM().inverse()); }
+var drag = null, ghost = $('ghost');
+function dropAt(ev) { var e = document.elementFromPoint(ev.clientX, ev.clientY); return e && e.closest('[data-drop]'); }
+svg.addEventListener('pointerdown', function (ev) {
+  if (playback) return;
+  var n = ev.target.closest('.node');
+  if (n) { var v = +n.getAttribute('data-v'); var p = svgPt(ev); drag = { kind: 'v', v: v, sx: ev.clientX, sy: ev.clientY, moved: false, ox: G.pos[v].x - p.x, oy: G.pos[v].y - p.y }; ev.preventDefault(); return; }
+  var ed = ev.target.closest('.ed');
+  if (ed) { drag = { kind: 'e', e: +ed.getAttribute('data-e'), sx: ev.clientX, sy: ev.clientY, moved: false }; ev.preventDefault(); }
+});
+document.addEventListener('pointerdown', function (ev) {
+  if (playback || ev.target.closest('#graph')) return;
+  var c = ev.target.closest('button.chip[data-e]'); if (!c) return;
+  drag = { kind: 'e', e: +c.getAttribute('data-e'), sx: ev.clientX, sy: ev.clientY, moved: false, chip: true };
+  ev.preventDefault();
+});
+document.addEventListener('pointermove', function (ev) {
+  if (!drag) return;
+  if (!drag.moved) { if (Math.hypot(ev.clientX - drag.sx, ev.clientY - drag.sy) < 6) return; drag.moved = true; if (drag.kind === 'e') ghost.innerHTML = chipHTML(drag.e, '', 'span'); }
+  if (drag.kind === 'v') {   // untangle the picture
+    var p = svgPt(ev); G.pos[drag.v] = { x: Math.max(R, Math.min(600 - R, p.x + drag.ox)), y: Math.max(R, Math.min(480 - R, p.y + drag.oy)) };
+    renderGraph(); return;
+  }
+  ghost.style.left = ev.clientX + 'px'; ghost.style.top = ev.clientY + 'px'; ghost.style.display = 'block';
+  document.querySelectorAll('.dropok').forEach(function (e) { e.classList.remove('dropok'); });
+  var z = dropAt(ev); if (z) z.classList.add('dropok');
+});
+document.addEventListener('pointerup', function (ev) {
+  if (!drag) return;
+  var d = drag; drag = null; ghost.style.display = 'none';
+  document.querySelectorAll('.dropok').forEach(function (e) { e.classList.remove('dropok'); });
+  if (d.kind === 'v') { if (!d.moved) clickVertex(d.v); return; }
+  if (!d.moved) { clickEdge(d.e); return; }
+  var z = dropAt(ev); if (!z) return;
+  var t = z.getAttribute('data-drop');
+  if (t === 'tree') attempt({ op: 'a', v: d.e });
+  else if (t === 'skip') attempt({ op: 's', v: d.e });
+  else if (t === 'pq') attempt({ op: 'q', v: d.e });
+});
+document.addEventListener('pointercancel', function () { drag = null; ghost.style.display = 'none'; });
+// keyboard on chips (pointer clicks go through the drag path above)
+document.addEventListener('click', function (ev) {
+  if (ev.detail !== 0) return;
+  var b = ev.target.closest('button.chip'); if (!b) return;
+  if (b.hasAttribute('data-e')) clickEdge(+b.getAttribute('data-e'));
+  else if (b.hasAttribute('data-v')) clickVertex(+b.getAttribute('data-v'));
+});
+$('vrow').addEventListener('pointerup', function (ev) { var b = ev.target.closest('button.chip[data-v]'); if (b && !drag) clickVertex(+b.getAttribute('data-v')); });
+
+/* ================= buttons ================= */
+$('addBtn').onclick = function () { if (sel >= 0) attempt({ op: 'a', v: sel }); };
+$('skipBtn').onclick = function () { if (sel >= 0) attempt({ op: 's', v: sel }); };
+$('undoBtn').onclick = function () { if (RP.undoable[ops.length]) record({ op: 'u' }); };
+$('resetBtn').onclick = function () { if (ops.length && confirm('Clear the board and start again? (Your steps so far stay in the record.)')) record({ op: 'r' }); };
+$('checkBtn').onclick = check;
+$('showAnsBtn').onclick = function () { showAns = !showAns; renderAll(); };
+$('hintBtn').onclick = function () { hintOn = !hintOn; renderAll(); };
+function newPractice() { location.hash = '#alg=' + $('algSel').value + '&s=' + DOJO.practiceSeed() + '&n=' + $('sizeSel').value; }
+$('newGraphBtn').onclick = newPractice;
+$('sizeSel').onchange = newPractice;
+$('algSel').onchange = function () {   // same graph, other algorithm, fresh board
+  var h = '#alg=' + this.value + (Q.s ? '&s=' + DOJO.enc(Q.s) : '') + '&n=' + Q.n;
+  if (!ops.length || confirm('Switch algorithm and clear the board?')) location.hash = h; else this.value = ALG;
+};
+document.addEventListener('keydown', function (ev) {
+  if (ev.target.tagName === 'INPUT' || ev.target.tagName === 'TEXTAREA') return;
+  if ((ev.metaKey || ev.ctrlKey) && ev.key === 'z' && !playback) { ev.preventDefault(); $('undoBtn').click(); }
+  if (playback && ev.key === 'ArrowRight') step(1);
+  if (playback && ev.key === 'ArrowLeft') step(-1);
+});
+
+/* submit: an inline box (no pop-ups); the name is asked for only here */
+$('submitBtn').onclick = function () {
+  $('submitBox').hidden = false; submitWarn();
+  $('submitBox').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  if (!Q.name) $('nameInput').focus(); else makeLink();
+};
+$('nameInput').addEventListener('input', function () {
+  this.classList.remove('need');
+  Q.name = this.value.trim().replace(/\s+/g, ' '); if (!Q.name) delete Q.name;
+  saveHash(); $('linkArea').hidden = true; setupChrome(); submitWarn();
+});
+function submitWarn() { $('submitWarn').textContent = cur().done ? '' : 'Your tree is not finished. You can submit anyway, or finish first.'; }
+$('nameInput').addEventListener('keydown', function (ev) { if (ev.key === 'Enter') makeLink(); });
+$('makeLinkBtn').onclick = function () { makeLink(); };
+function makeLink() {
+  if (exam() && !Q.name) { $('nameInput').classList.add('need'); $('nameInput').focus(); $('submitWarn').textContent = 'Enter your name first.'; return; }
+  var url = location.href.split('#')[0] + buildHash({ p: '1', at: Date.now().toString(36) });
+  $('submitLink').value = url; $('copyMsg').textContent = '';
+  $('linkArea').hidden = false; $('submitLink').select();
+  $('linkArea').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+$('copyBtn').onclick = async function () {
+  var t = $('submitLink').value;
+  try { await navigator.clipboard.writeText(t); $('copyMsg').textContent = 'Copied. Paste it into Canvas.'; }
+  catch (e) { $('submitLink').select(); document.execCommand('copy'); $('copyMsg').textContent = 'Copied (or press ⌘C / Ctrl+C now).'; }
+};
+$('openLinkBtn').onclick = function () { window.open($('submitLink').value, '_blank'); };
+
+/* playback controls */
+function step(d) { stopPlay(); view = Math.max(0, Math.min(ops.length, view + d)); renderAll(); setNarr(); }
+function stopPlay() { if (playTimer) { clearTimeout(playTimer); playTimer = null; } pressing = false; hideCursor(); $('pbPlay').textContent = '▶ Play'; }
+
+/* ---- showing each press: render the board before the move, ring what is
+   "clicked" (and move a pointer to it), then apply it ---- */
+function pressTargets(o) {
+  var out = [];
+  function edge(i) { var n = svg.querySelector('.ed[data-e="' + i + '"]'); if (n) out.push(n); }
+  function chip(i) { var c = document.querySelector('#mid button.chip[data-e="' + i + '"], #vrow button.chip[data-e="' + i + '"]'); if (c) out.push(c); }
+  if (o.op === 'm') { var n = svg.querySelector('.node[data-v="' + o.v + '"]'); if (n) out.push(n); }
+  else if (o.op === 'q') { edge(o.v); chip(o.v); }
+  else if (o.op === 'a') { chip(o.v); edge(o.v); out.push($('addBtn')); }
+  else if (o.op === 's') { chip(o.v); edge(o.v); out.push($('skipBtn')); }
+  else if (o.op === 'u') out.push($('undoBtn'));
+  return out;
+}
+function clearPress() { document.querySelectorAll('.press, .pressbad').forEach(function (e) { e.classList.remove('press', 'pressbad'); }); }
+function showPress(o) {
+  clearPress();
+  var els = pressTargets(o), cls = o.x ? 'pressbad' : 'press';
+  els.forEach(function (e) { e.classList.add(cls); });
+  var c = $('cursor'), t = els[0];
+  if (!t) { hideCursor(); return; }
+  var tr = t.classList.contains('ed') ? t.querySelector('.wl') : t;
+  var r = tr.getBoundingClientRect(), wasHidden = c.style.display !== 'block';
+  c.classList.remove('click'); c.classList.toggle('bad', !!o.x);
+  if (wasHidden) { c.style.transition = 'none'; c.style.left = (r.left + r.width / 2) + 'px'; c.style.top = (r.top + r.height / 2) + 'px'; c.style.display = 'block'; void c.offsetWidth; c.style.transition = ''; }
+  c.style.left = (r.left + r.width / 2) + 'px'; c.style.top = (r.top + r.height / 2) + 'px';
+  void c.offsetWidth; c.classList.add('click');
+}
+function hideCursor() { var c = $('cursor'); c.style.display = 'none'; c.classList.remove('click'); clearPress(); }
+function pressMs() { return 750 / speed; }
+function restMs() { return 650 / speed; }
+function pressStep(then) {
+  if (view >= ops.length) { if (then) then(); return; }
+  pressing = true;
+  var o = ops[view]; if (o.op === 'a' || o.op === 's') sel = o.v;   // show the selection the click makes
+  renderAll(); setNarr(view); showPress(o);
+  playTimer = setTimeout(function () {
+    view++; pressing = false; sel = -1; clearPress(); renderAll(); setNarr(view - 1);
+    if (then) then();
+  }, pressMs());
+}
+function playLoop() {
+  if (view >= ops.length) { stopPlay(); if (demo) setNarr(); return; }
+  pressStep(function () { playTimer = setTimeout(playLoop, restMs()); });
+}
+$('pbSpeed').onchange = function () { speed = +this.value || 1; };
+
+/* demo narration: what the next (or last) move does and why */
+function narrate(i) {
+  var o = ops[i], s = RP.states[i], a = RP.states[i + 1];
+  if (o.x) return '✗ Refused: ' + esc(RP.why[i] ? RP.why[i].m : '');
+  var e = o.v != null && o.op !== 'm' ? G.edges[o.v] : null, nm = e ? '<b>' + e[0] + '–' + e[1] + '</b> (weight ' + e[2] + ')' : '';
+  var tail = a.done ? ' That makes ' + a.tree.length + ' edges, one fewer than the number of vertices: the tree spans the graph, total weight <b>' + weightOf(a) + '</b>.' : '';
+  if (o.op === 'm') return 'Start the tree at <b>' + o.v + '</b>. Its edges go on the priority queue next.';
+  if (o.op === 'q') return '<b>' + s.last + '</b> just joined the tree, so its edge ' + nm + ' to <b>' + MST.other(e, s.last) + '</b>, which is outside the tree, goes on the queue.';
+  if (!prim()) {
+    if (o.op === 'a') return nm + ' is the lightest edge left, and ' + e[0] + ' and ' + e[1] + ' are not connected yet: <b>add</b> it.' + tail;
+    return nm + ' is the lightest edge left, but ' + e[0] + ' and ' + e[1] + ' are already connected by tree edges, so it would close a cycle: <b>skip</b> it.';
+  }
+  if (o.op === 'a') { var nv = s.marked[e[0]] ? e[1] : e[0]; return nm + ' is the smallest edge on the queue, and <b>' + nv + '</b> is not in the tree yet: <b>add</b> it; ' + nv + ' joins the tree.' + tail; }
+  return nm + ' is the smallest edge on the queue, but both ends are already in the tree (it became obsolete): <b>skip</b> it.';
+}
+function setNarr(i) {
+  if (!demo) return;
+  if (i === undefined) i = view - 1;
+  $('narr').innerHTML = i < 0 ? 'Press <b>▶ Play</b> to watch a correct run, or step through it with ▶.' : narrate(i);
+}
+$('pbFirst').onclick = function () { stopPlay(); view = 0; renderAll(); };
+$('pbLast').onclick = function () { stopPlay(); view = ops.length; renderAll(); };
+$('pbPrev').onclick = function () { step(-1); };
+$('pbNext').onclick = function () { stopPlay(); pressStep(function () { playTimer = null; }); };
+$('pbRange').oninput = function () { stopPlay(); view = +this.value; renderAll(); };
+$('steplog').onclick = function (ev) { var li = ev.target.closest('li'); if (li) { stopPlay(); view = +li.getAttribute('data-k'); renderAll(); } };
+$('pbPlay').onclick = function () {
+  if (playTimer) { var mid = pressing; stopPlay(); sel = -1; if (mid) { renderAll(); setNarr(); } return; }
+  if (view >= ops.length) view = 0;
+  this.textContent = '⏸ Pause';
+  playTimer = setTimeout(playLoop, 150);
+};
+window.addEventListener('scroll', function () { if (!pressing) hideCursor(); }, { passive: true });
+$('pbContinue').onclick = function () {
+  Q.a = MST.encodeOps(ops.slice(0, view)); delete Q.p; delete Q.at;
+  if (demo) Q.t0 = Date.now().toString(36);
+  location.hash = buildHash();
+};
+/* demo links for the graph on screen (practice graphs, or the instructor) */
+$('demoBtn').onclick = function () {
+  var base = location.href.split('#')[0], q = { alg: ALG, s: Q.s, n: Q.g ? undefined : Q.n, g: Q.g, st: Q.st };
+  var k = MST.demoLink(base, Object.assign({}, q, { alg: 'k', st: undefined })), p = MST.demoLink(base, Object.assign({}, q, { alg: 'p' }));
+  $('feedback').innerHTML = '<div class="fb info"><b>Demo links</b> for this graph: they play a correct run with each click shown. Anyone with the link sees the answer, so use them for teaching, not for graded graphs.' +
+    '<div style="margin-top:.4rem">Kruskal:</div><textarea rows="2" readonly style="width:100%;font:.8rem ui-monospace,Menlo,monospace">' + esc(k) + '</textarea>' +
+    '<div style="margin-top:.3rem">Prim (lazy):</div><textarea rows="2" readonly style="width:100%;font:.8rem ui-monospace,Menlo,monospace">' + esc(p) + '</textarea>' +
+    '<div class="bar" style="margin:.4rem 0 0"><a href="' + esc(ALG === 'p' ? p : k) + '" target="_blank" rel="noopener">Open the ' + MST.ALG_TEXT[ALG] + ' demo</a></div></div>';
+};
+
+/* instructor */
+$('keyLink').onclick = async function (ev) {
+  ev.preventDefault();
+  if (instructor) { if (confirm('Leave instructor view on this browser?')) { DOJO.forgetKey(); instructor = false; setupChrome(); renderAll(); renderSummary(); } return; }
+  var k = prompt('Instructor key:'); if (!k) return;
+  if (await DOJO.tryKey(k)) { instructor = true; setupChrome(); renderAll(); renderSummary(); } else alert('That key did not match.');
+};
+
+window.addEventListener('hashchange', function () { if (location.hash !== buildHash()) { load(); renderSummary(); } });
+(async function () { instructor = await DOJO.savedKeyOk(); load(); renderSummary(); })();
+})();
+</script>
+</body>
+</html>
