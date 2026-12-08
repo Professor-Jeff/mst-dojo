@@ -31,6 +31,7 @@
   button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
   button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
   button.primary:hover:not(:disabled) { background: #1d4ed8; }
+  body.pb .actions button:disabled { opacity: .8; }      /* visible in demo / playback so the pointer can travel to them */
   button.mini { padding: .1rem .45rem; font-size: .85rem; color: var(--muted); border-color: #d0d7de; }
   button.mini[aria-pressed=true] { background: #eef2f6; color: var(--muted); border-color: #d0d7de; }
   button[aria-pressed=true] { background: #1f2328; border-color: #1f2328; color: #fff; }
@@ -102,7 +103,7 @@
   .empty { color: var(--muted); font-size: .85rem; font-style: italic; }
   .section-label { font-size: .82rem; color: var(--muted); margin: .7rem 0 .25rem; }
   .total { font-size: .9rem; margin-top: .4rem; }
-  .actions { display: flex; gap: .4rem; flex-wrap: wrap; margin-top: .55rem; }
+  .actions { display: flex; gap: .4rem; flex-wrap: wrap; }
   /* feedback */
   #feedback { margin-top: .6rem; }
   .fb { border-radius: 8px; padding: .55rem .7rem; margin-bottom: .45rem; font-size: .92rem; line-height: 1.35; }
@@ -185,12 +186,12 @@
 
     <section class="card">
       <h2><span id="midTitle"></span><span class="sp"></span><button id="sortBtn" class="mini" title="Sort" aria-label="Sort">⇅</button></h2>
-      <div class="drop" id="mid"></div>
-      <div class="actions editonly">
+      <div class="actions">
         <button id="addBtn" class="primary" title="Take the selected edge into the tree">Add to tree →</button>
         <button id="skipBtn" title="Take the selected edge and leave it out">Skip ✗</button>
       </div>
-      <p class="hint editonly" id="selNote"></p>
+      <p class="hint editonly" id="selNote" style="margin:.3rem 0 .5rem"></p>
+      <div class="drop" id="mid"></div>
     </section>
 
     <section class="card">
@@ -683,22 +684,25 @@ function stopPlay() { if (playTimer) { clearTimeout(playTimer); playTimer = null
 
 /* ---- showing each press: render the board before the move, ring what is
    "clicked" (and move a pointer to it), then apply it ---- */
-function pressTargets(o) {
+/* The clicks a move takes, one beat each: an add or skip is two clicks,
+   select the edge, then press Add to tree / Skip.                          */
+function pressBeats(o) { return o.op === 'a' || o.op === 's' ? 2 : 1; }
+function pressTargets(o, beat) {
   var out = [];
+  if ((o.op === 'a' || o.op === 's') && beat === 1) return [$(o.op === 'a' ? 'addBtn' : 'skipBtn')];
   function edge(i) { var n = svg.querySelector('.ed[data-e="' + i + '"]'); if (n) out.push(n); }
   function chip(i) { var c = document.querySelector('#mid button.chip[data-e="' + i + '"], #vrow button.chip[data-e="' + i + '"]'); if (c) out.push(c); }
   if (o.op === 'o') out.push($('sortBtn'));
   else if (o.op === 'm') { var n = svg.querySelector('.node[data-v="' + o.v + '"]'); if (n) out.push(n); }
   else if (o.op === 'q') { edge(o.v); chip(o.v); }
-  else if (o.op === 'a') { chip(o.v); edge(o.v); out.push($('addBtn')); }
-  else if (o.op === 's') { chip(o.v); edge(o.v); out.push($('skipBtn')); }
+  else if (o.op === 'a' || o.op === 's') { chip(o.v); edge(o.v); }
   else if (o.op === 'u') out.push($('undoBtn'));
   return out;
 }
 function clearPress() { document.querySelectorAll('.press, .pressbad').forEach(function (e) { e.classList.remove('press', 'pressbad'); }); }
-function showPress(o) {
+function showPress(o, beat) {
   clearPress();
-  var els = pressTargets(o), cls = o.x ? 'pressbad' : 'press';
+  var els = pressTargets(o, beat || 0), cls = o.x ? 'pressbad' : 'press';
   els.forEach(function (e) { e.classList.add(cls); });
   var c = $('cursor'), t = els[0];
   if (!t) { hideCursor(); return; }
@@ -715,12 +719,18 @@ function restMs() { return 650 / speed; }
 function pressStep(then) {
   if (view >= ops.length) { if (then) then(); return; }
   pressing = true;
-  var o = ops[view]; if (o.op === 'a' || o.op === 's') sel = o.v;   // show the selection the click makes
-  renderAll(); setNarr(view); showPress(o);
-  playTimer = setTimeout(function () {
-    view++; pressing = false; sel = -1; clearPress(); renderAll(); setNarr(view - 1);
-    if (then) then();
-  }, pressMs());
+  var o = ops[view], beats = pressBeats(o), b = 0;
+  renderAll(); setNarr(view);
+  function beat() {
+    if (b === 1 && (o.op === 'a' || o.op === 's')) { sel = o.v; renderAll(); }   // the first click selected the edge
+    showPress(o, b);
+    playTimer = setTimeout(function () {
+      if (++b < beats) { beat(); return; }
+      view++; pressing = false; sel = -1; clearPress(); renderAll(); setNarr(view - 1);
+      if (then) then();
+    }, pressMs());
+  }
+  beat();
 }
 function playLoop() {
   if (view >= ops.length) { stopPlay(); if (demo) setNarr(); return; }
