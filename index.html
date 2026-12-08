@@ -364,7 +364,7 @@ function setupChrome() {
 function attempt(op) {
   if (playback) return false;
   if (view !== ops.length) view = ops.length;
-  var j = MST.judge(G, cur(), op, START), why = j ? j.m : null, tip = j && j.c === 'min' && canSeeAnswers() ? skipTip(cur(), op.v) : '';
+  var j = MST.judge(G, cur(), op, START), why = j ? j.m : null, tip = !j || !canSeeAnswers() ? '' : j.c === 'min' ? skipTip(cur(), op.v) : decideTip(j.c, op.v);
   if (why) op.x = true;
   record(op);
   if (why) {
@@ -407,6 +407,16 @@ function skipTip(s, i) {
   return '<div class="fb info">💡 Did you mean to <b>skip</b> ' + list + ' first? ' +
     (prim() ? (lighter.length === 1 ? 'It is' : 'They are') + ' still on the queue, but both ends are already in the tree. Taking an obsolete edge off the queue is a step too: press Skip.'
             : (lighter.length === 1 ? 'Its ends are' : 'Their ends are') + ' already connected by tree edges, so ' + (lighter.length === 1 ? 'it closes' : 'each closes') + ' a cycle. Deciding to leave an edge out is a step too: press Skip.') + '</div>';
+}
+/* Practice hint for the add / skip decision itself: the edge was the right
+   one to take, only the button was wrong.                                  */
+function decideTip(c, i) {
+  var e = G.edges[i], nm = '<b>' + e[0] + '–' + e[1] + '</b>';
+  if (c === 'cycle') return '<div class="fb info">💡 Perhaps you should <b>skip</b> ' + nm + '? ' +
+    (prim() ? 'An obsolete edge comes off the queue but stays out of the tree.' : 'An edge that would close a cycle is left out of the tree.') + ' Press Skip.</div>';
+  if (c === 'keep') return '<div class="fb info">💡 Perhaps you should <b>add</b> ' + nm + '? ' +
+    (prim() ? 'It is the lightest edge leaving the tree, so it joins the tree.' : 'It is the lightest edge left and closes no cycle, so it joins the tree.') + ' Press Add to tree.</div>';
+  return '';
 }
 function weightOf(s) { return s.tree.reduce(function (t, i) { return t + G.edges[i][2]; }, 0); }
 /* What a plain click on an edge does: Prim queues an edge that is not on the
