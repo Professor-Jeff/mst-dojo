@@ -362,12 +362,12 @@ function setupChrome() {
 function attempt(op) {
   if (playback) return false;
   if (view !== ops.length) view = ops.length;
-  var why = MST.whyNot(G, cur(), op, START);
+  var j = MST.judge(G, cur(), op, START), why = j ? j.m : null, tip = j && j.c === 'min' && canSeeAnswers() ? skipTip(cur(), op.v) : '';
   if (why) op.x = true;
   record(op);
   if (why) {
     bounceE = op.op !== 'm' && op.v != null ? op.v : -1; bounceV = op.op === 'm' ? op.v : -1;
-    $('feedback').innerHTML = '<div class="fb bad">✗ ' + esc(why) + '</div>';
+    $('feedback').innerHTML = '<div class="fb bad">✗ ' + esc(why) + '</div>' + tip;
     clearTimeout(bounceTimer); bounceTimer = setTimeout(function () { bounceE = bounceV = -1; renderAll(); }, 500);
     renderAll();
     return false;
@@ -388,6 +388,23 @@ function record(op) {
   if (s.done && !op.x) $('feedback').innerHTML = '<div class="fb info">The tree has <b>' + s.tree.length + '</b> edges, one fewer than the number of vertices, so it spans the graph. Total weight <b>' + weightOf(s) + '</b>. ' + (canSeeAnswers() ? 'Press Check, or Submit.' : 'Submit when you are ready.') + '</div>';
   if (!$('submitBox').hidden) submitWarn();
   renderAll();
+}
+/* Practice hint for a "not the lightest" refusal: when every lighter edge
+   still waiting is one the algorithm skips (closes a cycle / obsolete), the
+   student has most likely skipped it in their head without pressing Skip. */
+function skipTip(s, i) {
+  var w = G.edges[i][2], F = prim() ? null : MST.forest(G, s), lighter = [];
+  (prim() ? s.pq : G.edges.map(function (_, k) { return k; }).filter(function (k) { return !s.considered[k]; }))
+    .forEach(function (k) { if (G.edges[k][2] < w) lighter.push(k); });
+  if (!lighter.length) return '';
+  var skippable = lighter.filter(function (k) { var e = G.edges[k]; return prim() ? s.marked[e[0]] && s.marked[e[1]] : F[e[0]] === F[e[1]]; });
+  if (skippable.length !== lighter.length) return '';
+  lighter.sort(function (a, b) { return G.edges[a][2] - G.edges[b][2] || a - b; });
+  var names = lighter.map(function (k) { return '<b>' + esc(MST.eName(G, k)) + '</b>'; });
+  var list = names.length === 1 ? names[0] : names.slice(0, -1).join(', ') + ' and ' + names[names.length - 1];
+  return '<div class="fb info">💡 Did you mean to <b>skip</b> ' + list + ' first? ' +
+    (prim() ? (lighter.length === 1 ? 'It is' : 'They are') + ' still on the queue, but both ends are already in the tree. Taking an obsolete edge off the queue is a step too: press Skip.'
+            : (lighter.length === 1 ? 'Its ends are' : 'Their ends are') + ' already connected by tree edges, so ' + (lighter.length === 1 ? 'it closes' : 'each closes') + ' a cycle. Deciding to leave an edge out is a step too: press Skip.') + '</div>';
 }
 function weightOf(s) { return s.tree.reduce(function (t, i) { return t + G.edges[i][2]; }, 0); }
 /* What a plain click on an edge does: Prim queues an edge that is not on the
