@@ -146,6 +146,8 @@ function connected(G) { return mst(G).spanning; }
      q e   Prim: put edge e on the priority queue
      a e   take e (the lightest left / smallest on the queue) into the tree
      s e   take e and skip it (Kruskal: closes a cycle; Prim: obsolete)
+     e     end a self-test (test=1 links): the page shows the report; the
+           board does not change and the step cannot be undone
      r     start over
      u     undo the previous move that changed the board
    A refused move is logged with an x in front (xa4, xq7) and changes nothing.
@@ -190,7 +192,7 @@ function eName(G, i) { var e = G.edges[i]; return e[0] + '–' + e[1] + ' (' + e
 function judge(G, s, op, start) {
   var E = G.edges.length, i = op.v;
   function no(c, m) { return { c: c, m: m }; }
-  if (op.op === 'r') return null;
+  if (op.op === 'r' || op.op === 'e') return null;
   if (s.done) return no('other', 'The tree is complete: it already has ' + (G.n - 1) + ' edges (one fewer than the number of vertices).');
   if (op.op === 'o') {
     if (s.alg !== 'k') return no('other', 'Sorting the edge list belongs to Kruskal\'s algorithm.');
@@ -258,6 +260,7 @@ function replay(G, alg, ops, start) {
   var states = [emptyState(G, alg)], why = [], undoable = [false], stack = [];
   ops.forEach(function (op) {
     var cur = states[states.length - 1], w = null;
+    if (op.op === 'e' && !op.x) { states.push(cur); why.push(null); undoable.push(stack.length > 0); return; }
     if (op.op === 'u') { if (stack.length) states.push(stack.pop()); else { w = { c: 'other', m: 'Nothing to undo.' }; states.push(cur); } }
     else if (op.x) { w = judge(G, cur, op, start) || { c: 'other', m: 'Refused.' }; states.push(cur); }
     else {
@@ -275,7 +278,7 @@ function encodeOps(ops) {
 function decodeOps(str) {
   if (!str) return [];
   return String(str).split('_').map(function (tok) {
-    var m = /^(\d+)(x?)([omqasru])(\d*)$/.exec(tok); if (!m) return null;
+    var m = /^(\d+)(x?)([omqasrue])(\d*)$/.exec(tok); if (!m) return null;
     var o = { dt: +m[1], op: m[3] };
     if (m[2]) o.x = true;
     if (m[4] !== '') o.v = +m[4];
@@ -288,7 +291,7 @@ function describe(G, o) {
     : o.op === 'q' ? 'Queue ' + eName(G, o.v)
     : o.op === 'a' ? 'Add ' + eName(G, o.v) + ' to the tree'
     : o.op === 's' ? 'Skip ' + eName(G, o.v)
-    : o.op === 'r' ? 'Start over' : 'Undo';
+    : o.op === 'r' ? 'Start over' : o.op === 'e' ? 'End test' : 'Undo';
 }
 
 /* ================= demo: a correct run =================
@@ -334,8 +337,17 @@ function demoOk(q) {
 /* ================= links =================
    #alg=k|p&s=<seed>&n=<vertices>[&g=<edges>][&st=<start>][&lock=1][&per=1]
     [&r=..][&t0=..][&name=..][&p=1][&at=..][&a=<moves>][&z=<seal>]          */
-var FIELDS = ['v', 'alg', 's', 'n', 'g', 'st', 'lock', 'per', 'r', 't0', 'name', 'p', 'at', 'a'];
-var SEALER = D.makeSealer([70, 88, 95, 87, 79, 68, 65, 68, 87, 92, 19, 121, 93, 6, 25, 90, 103, 91].map(function (c) { return String.fromCharCode(c ^ 0x2b); }).join(''), FIELDS);
+/* test=1: a self-test on a practice graph (Test me): no Check, answers or
+   hints until the tree is finished or the student presses End test. It is
+   not part of SEAL_FIELDS (that would break every seal already issued);
+   instead a test link is sealed with a second key, so adding or removing
+   test=1 by hand breaks the seal.                                          */
+var SEAL_FIELDS = ['v', 'alg', 's', 'n', 'g', 'st', 'lock', 'per', 'r', 't0', 'name', 'p', 'at', 'a'];
+var FIELDS = ['v', 'alg', 's', 'n', 'g', 'st', 'test', 'lock', 'per', 'r', 't0', 'name', 'p', 'at', 'a'];   // order in the link
+var SEAL_KEY = [70, 88, 95, 87, 79, 68, 65, 68, 87, 92, 19, 121, 93, 6, 25, 90, 103, 91].map(function (c) { return String.fromCharCode(c ^ 0x2b); }).join('');
+var SEALER = D.makeSealer(SEAL_KEY, SEAL_FIELDS), TEST_SEALER = D.makeSealer(SEAL_KEY + '|test', SEAL_FIELDS);
+function seal(q) { return (q.test === '1' ? TEST_SEALER : SEALER).seal(q); }
+function sealOk(q) { return !q.a && !q.p ? true : q.z === seal(q); }
 function clampN(n) { return Math.max(4, Math.min(12, parseInt(n, 10) || 8)); }
 function algOf(q) { return q.alg === 'p' ? 'p' : 'k'; }
 function graphOf(q) {
@@ -355,6 +367,7 @@ function analyze(link) {
   var T = mst(G), ops = decodeOps(q.a), R = replay(G, alg, ops, start), S = R.states, fin = S[S.length - 1];
   var times = [0]; ops.forEach(function (o, i) { times.push(times[i] + o.dt); });
   var cats = { min: 0, cycle: 0, keep: 0, queue: 0, early: 0, start: 0, other: 0 }, refused = 0, forged = 0, undos = 0, restarts = 0;
+  var testEndAt = null; ops.forEach(function (o, i) { if (o.op === 'e' && !o.x && testEndAt === null) testEndAt = times[i + 1]; });
   var waits = { a: [], s: [], q: [] }, sortAt = null, sortedFirst = false, decided = false;
   ops.forEach(function (o, i) {
     if (o.forged) { forged++; return; }
@@ -370,7 +383,7 @@ function analyze(link) {
   var seconds = times[times.length - 1];
   return {
     q: q, G: G, alg: alg, start: start, T: T, ops: ops, R: R, final: fin, times: times,
-    sealOk: SEALER.ok(q), forged: forged,
+    sealOk: sealOk(q), forged: forged, test: q.test === '1', testEndAt: testEndAt,
     placed: fin.tree.length, need: G.n - 1, weight: weight, optWeight: T.weight,
     done: fin.done, perfect: fin.done && !forged,
     refused: refused, cats: cats, sortAt: sortAt, sortedFirst: sortedFirst, undos: undos, restarts: restarts, skips: fin.skipped.length,
@@ -385,6 +398,6 @@ root.MST = { generate: generate, parseGraph: parseGraph, graphOf: graphOf, start
   mst: mst, connected: connected, other: other, eName: eName, forest: forest, pending: pending, minLeft: minLeft, minPQ: minPQ,
   emptyState: emptyState, judge: judge, whyNot: whyNot, apply: apply, replay: replay,
   encodeOps: encodeOps, decodeOps: decodeOps, describe: describe,
-  FIELDS: FIELDS, seal: SEALER.seal, sealOk: SEALER.ok, analyze: analyze, CAT_TEXT: CAT_TEXT,
+  FIELDS: FIELDS, seal: seal, sealOk: sealOk, analyze: analyze, CAT_TEXT: CAT_TEXT,
   demoRun: demoRun, demoLink: demoLink, demoOk: demoOk, W: W, H: H };
 })(typeof window !== 'undefined' ? window : global);

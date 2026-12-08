@@ -76,6 +76,25 @@ Check / Show answer / the hint view / demo links: practice seeds only, unless
 the instructor key is entered (footer link; same key and `scc_key` slot as the
 other toys on professor-jeff.github.io).
 
+## Test me (self-test)
+
+Practice pages have a **Test me** button: a fresh random graph with
+`test=1`. Until the tree is finished or the student presses **End test**,
+the page behaves like an exam: no Check, Show answer, hint views, demo links
+or 💡 hints, and refused moves get only the plain message. Then a **test
+report** shows the exam-style score (tree edges placed out of V − 1), the
+weight against the minimum, refused moves by kind, whether and when they
+sorted (Kruskal), undos and time; the hints come back for a review run.
+End test is logged (`e`) and cannot be undone.
+
+Exam protection does not depend on hiding this: answers are offered only for
+practice seeds (six lowercase letters/digits) or with the key, and exam
+seeds like `F26-MST-1` never qualify. **Never use a six-character lowercase
+seed for an exam**: deleting `lock=1` would turn it into a practice graph.
+A Test me link submitted as an exam answer is flagged red in the grader
+(*not exam*, *self-test*). `test=1` is sealed with its own key, so adding or
+removing it by hand breaks the seal, and older links keep their seals.
+
 ## Links
 
 | Purpose | Link |
@@ -89,11 +108,11 @@ other toys on professor-jeff.github.io).
 Parameters: `v` version (1), `alg` `k` Kruskal / `p` lazy Prim, `s` seed, `n`
 vertices (4–12; picker 5–12), `g` explicit edges `u-v-w` joined by `.`, `st`
 Prim start vertex, `lock=1` exam, `per=1` per-student graph (random code `r`),
-`t0` start time, `name`, `a` step log, `p=1` playback, `at` submit time, `z`
+`test=1` self-test, `t0` start time, `name`, `a` step log, `p=1` playback, `at` submit time, `z`
 seal; demo links carry `dz`.
 
 **Step log** (`a`): `<seconds since previous>[x]<op><payload>` joined by `_`.
-Ops: `o` Kruskal sort, `m v` Prim start, `q e` queue edge, `a e` add edge, `s e` skip edge, `r`
+Ops: `e` end self-test, `o` Kruskal sort, `m v` Prim start, `q e` queue edge, `a e` add edge, `s e` skip edge, `r`
 start over, `u` undo; `x` marks a refused move. Edge numbers index the edge
 list sorted by (smaller end, larger end).
 
