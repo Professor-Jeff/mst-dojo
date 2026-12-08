@@ -31,6 +31,12 @@ bookmarklet.
 ### Move rules (judged on the board as it stands, never against a key)
 
 **Kruskal**
+- sort (optional): a small ⇅ button (tooltip "Sort") at the top of *Edges
+  left* re-lists them by weight. Nothing on the page tells students to press
+  it, like the KS Dojo's reverse-edges button: sorting first is part of the
+  algorithm, and when (or whether) they pressed it is logged and reported
+  (playback *Sorted* row, grader *Sorted* column: first / late / never).
+  Undo and Start over unsort;
 - add / skip `e`: `e` has the lowest weight among edges not yet considered
   (ties: any of them);
 - add: its ends are not yet joined by tree edges; skip: they are (cycle).
@@ -87,7 +93,7 @@ Prim start vertex, `lock=1` exam, `per=1` per-student graph (random code `r`),
 seal; demo links carry `dz`.
 
 **Step log** (`a`): `<seconds since previous>[x]<op><payload>` joined by `_`.
-Ops: `m v` Prim start, `q e` queue edge, `a e` add edge, `s e` skip edge, `r`
+Ops: `o` Kruskal sort, `m v` Prim start, `q e` queue edge, `a e` add edge, `s e` skip edge, `r`
 start over, `u` undo; `x` marks a refused move. Edge numbers index the edge
 list sorted by (smaller end, larger end).
 

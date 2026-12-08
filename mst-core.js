@@ -140,6 +140,8 @@ function connected(G) { return mst(G).spanning; }
    board as it stands, so ties may be broken either way.
 
    Moves (op letter, payload):
+     o     Kruskal: sort the edges left by weight (optional; only the
+           list's order changes, but when it is pressed is evidence)
      m v   Prim: start the tree at vertex v
      q e   Prim: put edge e on the priority queue
      a e   take e (the lightest left / smallest on the queue) into the tree
@@ -148,15 +150,15 @@ function connected(G) { return mst(G).spanning; }
      u     undo the previous move that changed the board
    A refused move is logged with an x in front (xa4, xq7) and changes nothing.
    Encoded as <seconds since previous>[x]<op><payload>, joined by _:
-     3m0_4q1_2q2_9xa2_1a1 ...                                               */
+     3m0_4q1_2q2_9xa2_1a1 ...   (Kruskal: 5o_3a4_2a7 ...)                                               */
 function emptyState(G, alg) {
   var E = G.edges.length;
   return { alg: alg, considered: new Array(E).fill(false), inTree: new Array(E).fill(false), tree: [], skipped: [],
-           marked: new Array(G.n).fill(false), pq: [], queued: new Array(E).fill(false), last: -1, done: false };
+           marked: new Array(G.n).fill(false), pq: [], queued: new Array(E).fill(false), last: -1, done: false, sorted: false };
 }
 function clone(s) {
   return { alg: s.alg, considered: s.considered.slice(), inTree: s.inTree.slice(), tree: s.tree.slice(), skipped: s.skipped.slice(),
-           marked: s.marked.slice(), pq: s.pq.slice(), queued: s.queued.slice(), last: s.last, done: s.done };
+           marked: s.marked.slice(), pq: s.pq.slice(), queued: s.queued.slice(), last: s.last, done: s.done, sorted: s.sorted };
 }
 /* Kruskal's forest: comp[v] = a representative of v's tree */
 function forest(G, s) {
@@ -190,6 +192,11 @@ function judge(G, s, op, start) {
   function no(c, m) { return { c: c, m: m }; }
   if (op.op === 'r') return null;
   if (s.done) return no('other', 'The tree is complete: it already has ' + (G.n - 1) + ' edges (one fewer than the number of vertices).');
+  if (op.op === 'o') {
+    if (s.alg !== 'k') return no('other', 'Sorting the edge list belongs to Kruskal\'s algorithm.');
+    if (s.sorted) return no('other', 'The edges are already sorted.');
+    return null;
+  }
   if (s.alg === 'k') {
     if (op.op === 'm' || op.op === 'q') return no('other', 'That step belongs to Prim\'s algorithm.');
     if (!(i >= 0 && i < E)) return no('other', 'No such edge.');
@@ -231,7 +238,8 @@ function whyNot(G, s, op, start) { var j = judge(G, s, op, start); return j ? j.
 function apply(G, s, op) {
   var t = clone(s), i = op.v;
   if (op.op === 'r') return emptyState(G, s.alg);
-  if (op.op === 'm') { t.marked[i] = true; t.last = i; }
+  if (op.op === 'o') t.sorted = true;
+  else if (op.op === 'm') { t.marked[i] = true; t.last = i; }
   else if (op.op === 'q') { t.pq.push(i); t.queued[i] = true; }
   else if (op.op === 'a' || op.op === 's') {
     t.considered[i] = true;
@@ -267,7 +275,7 @@ function encodeOps(ops) {
 function decodeOps(str) {
   if (!str) return [];
   return String(str).split('_').map(function (tok) {
-    var m = /^(\d+)(x?)([mqasru])(\d*)$/.exec(tok); if (!m) return null;
+    var m = /^(\d+)(x?)([omqasru])(\d*)$/.exec(tok); if (!m) return null;
     var o = { dt: +m[1], op: m[3] };
     if (m[2]) o.x = true;
     if (m[4] !== '') o.v = +m[4];
@@ -275,7 +283,8 @@ function decodeOps(str) {
   }).filter(Boolean);
 }
 function describe(G, o) {
-  return o.op === 'm' ? 'Start the tree at ' + o.v
+  return o.op === 'o' ? 'Sort the edges by weight'
+    : o.op === 'm' ? 'Start the tree at ' + o.v
     : o.op === 'q' ? 'Queue ' + eName(G, o.v)
     : o.op === 'a' ? 'Add ' + eName(G, o.v) + ' to the tree'
     : o.op === 's' ? 'Skip ' + eName(G, o.v)
@@ -292,6 +301,7 @@ function demoRun(G, alg, start) {
   var s = emptyState(G, alg);
   function go(op) { add(op); s = apply(G, s, op); }
   if (alg === 'k') {
+    go({ op: 'o' });
     var ord = G.edges.map(function (_, i) { return i; }).sort(function (a, b) { return G.edges[a][2] - G.edges[b][2] || a - b; });
     for (var k = 0; k < ord.length && !s.done; k++) { var F = forest(G, s), e = G.edges[ord[k]]; go({ op: F[e[0]] === F[e[1]] ? 's' : 'a', v: ord[k] }); }
     return ops;
@@ -345,10 +355,12 @@ function analyze(link) {
   var T = mst(G), ops = decodeOps(q.a), R = replay(G, alg, ops, start), S = R.states, fin = S[S.length - 1];
   var times = [0]; ops.forEach(function (o, i) { times.push(times[i] + o.dt); });
   var cats = { min: 0, cycle: 0, keep: 0, queue: 0, early: 0, start: 0, other: 0 }, refused = 0, forged = 0, undos = 0, restarts = 0;
-  var waits = { a: [], s: [], q: [] };
+  var waits = { a: [], s: [], q: [] }, sortAt = null, sortedFirst = false, decided = false;
   ops.forEach(function (o, i) {
     if (o.forged) { forged++; return; }
     if (o.x) { refused++; cats[(R.why[i] && R.why[i].c) || 'other']++; return; }
+    if (o.op === 'o' && sortAt === null) { sortAt = times[i + 1]; sortedFirst = !decided; }
+    if (o.op === 'a' || o.op === 's') decided = true;
     if (o.op === 'u') { undos++; return; }
     if (o.op === 'r') { restarts++; return; }
     if (waits[o.op]) waits[o.op].push(o.dt);
@@ -361,7 +373,7 @@ function analyze(link) {
     sealOk: SEALER.ok(q), forged: forged,
     placed: fin.tree.length, need: G.n - 1, weight: weight, optWeight: T.weight,
     done: fin.done, perfect: fin.done && !forged,
-    refused: refused, cats: cats, undos: undos, restarts: restarts, skips: fin.skipped.length,
+    refused: refused, cats: cats, sortAt: sortAt, sortedFirst: sortedFirst, undos: undos, restarts: restarts, skips: fin.skipped.length,
     seconds: seconds, meanAddWait: mean(waits.a), meanSkipWait: mean(waits.s), meanQueueWait: mean(waits.q),
     submitted: D.toDate(q.at), started: D.toDate(q.t0),
     total_s: q.t0 && q.at ? Math.max(0, Math.round((parseInt(q.at, 36) - parseInt(q.t0, 36)) / 1000)) : null

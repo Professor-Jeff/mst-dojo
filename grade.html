@@ -105,7 +105,7 @@
         <button id="csvBtn">Download CSV</button>
       </div>
       <div class="tablewrap"><table id="tbl"></table></div>
-      <p class="hint">Flags: <b>edited</b> link failed its seal · <b>not exam</b> missing <code>lock=1</code>/<code>per=1</code> · <b>code</b> not one of the exam codes · <b>variant</b> link's code differs from the question the student was given · <b>name?</b> link name doesn't match the Canvas name · <b>dup link</b>/<b>same graph</b>/<b>same steps</b> shared with another row · <b>fast</b> perfect answer quicker than the threshold · <b>no slips</b> finished with no refused moves, undos or start-overs (fine on its own; worth a look with other flags) · <b>Kruskal/Prim, not …</b> a different algorithm from the one expected · <b>impossible moves</b> steps the board would have refused (hand-made link) · <b>late</b> after the deadline. <b>Score</b> is tree edges placed out of V − 1: every move the board accepts is correct, so a finished tree is always a minimum spanning tree. <b>Refused</b>: moves the board bounced, by kind. <b>Time</b> is start to submit; <b>*</b> marks older links without a start time (first open to last step only).</p>
+      <p class="hint">Flags: <b>edited</b> link failed its seal · <b>not exam</b> missing <code>lock=1</code>/<code>per=1</code> · <b>code</b> not one of the exam codes · <b>variant</b> link's code differs from the question the student was given · <b>name?</b> link name doesn't match the Canvas name · <b>dup link</b>/<b>same graph</b>/<b>same steps</b> shared with another row · <b>fast</b> perfect answer quicker than the threshold · <b>no slips</b> finished with no refused moves, undos or start-overs (fine on its own; worth a look with other flags) · <b>Kruskal/Prim, not …</b> a different algorithm from the one expected · <b>impossible moves</b> steps the board would have refused (hand-made link) · <b>late</b> after the deadline. <b>Score</b> is tree edges placed out of V − 1: every move the board accepts is correct, so a finished tree is always a minimum spanning tree. <b>Refused</b>: moves the board bounced, by kind. <b>Sorted</b> (Kruskal): when the student pressed the optional Sort button; <i>first</i> = before deciding any edge, <i>late</i> = after some, <i>never</i> = picked the lightest edge by eye every time. <b>Time</b> is start to submit; <b>*</b> marks older links without a start time (first open to last step only).</p>
     </div>
 
     <div class="card hide" id="sendCard">
@@ -121,8 +121,8 @@
   </div>
 </div>
 
-<script src="dojo-core.js"></script>
-<script src="mst-core.js"></script>
+<script src="dojo-core.js?v=2"></script>
+<script src="mst-core.js?v=2"></script>
 <script>
 (function () {
 'use strict';
@@ -232,6 +232,7 @@ function run() {
     R.seconds = A.total_s != null ? A.total_s : A.seconds; R.after = A.total_s != null ? Math.max(0, A.total_s - A.seconds) : null;
     R.started = A.started; R.steps = A.ops.length;
     R.alg = MST.ALG_TEXT[A.alg]; R.refused = A.refused; R.weight = A.weight;
+    R.sorted = A.alg !== 'k' ? '' : A.sortAt === null ? 'never' : fmtT(A.sortAt) + (A.sortedFirst ? ' (first)' : ' (late)');
     R.refusedTxt = A.refused + (A.refused ? ' (' + Object.keys(A.cats).filter(function (k) { return A.cats[k]; }).map(function (k) { return A.cats[k] + ' ' + MST.CAT_TEXT[k]; }).join(', ') + ')' : '');
     R.submitted = A.submitted && !isNaN(A.submitted) ? A.submitted : null;
     var m = [];
@@ -284,7 +285,7 @@ function fmtT(s) { if (s == null) return ''; var m = Math.floor(s / 60), r = s %
 function playbackHref(R) { return R.link; }
 var COLS = [
   ['post', 'Post'], ['canvas', 'Canvas name'], ['linkName', 'Name in link'], ['code', 'Code'], ['score', 'Score'], ['points', 'Points'],
-  ['mistakes', 'Mistakes'], ['alg', 'Algorithm'], ['weight', 'Weight'], ['refused', 'Refused'], ['seconds', 'Time'], ['after', 'After last step'], ['steps', 'Steps'], ['started', 'Started'], ['submitted', 'Submitted'], ['flags', 'Flags'], ['open', '']
+  ['mistakes', 'Mistakes'], ['alg', 'Algorithm'], ['sorted', 'Sorted'], ['weight', 'Weight'], ['refused', 'Refused'], ['seconds', 'Time'], ['after', 'After last step'], ['steps', 'Steps'], ['started', 'Started'], ['submitted', 'Submitted'], ['flags', 'Flags'], ['open', '']
 ];
 function render() {
   var rows = RESULTS.slice();
@@ -305,6 +306,7 @@ function render() {
       '<td class="num">' + (R.points != null ? R.points : '') + '</td>' +
       '<td class="mist">' + esc(R.mistakes || '') + '</td>' +
       '<td>' + esc(R.alg || '') + '</td>' +
+      '<td class="num">' + esc(R.sorted || '') + '</td>' +
       '<td class="num">' + (R.weight != null ? R.weight : '') + '</td>' +
       '<td>' + esc(R.refusedTxt || '') + (R.deducted ? ' <span class="mist">(−' + R.deducted + ')</span>' : '') + '</td>' +
       '<td class="num" title="' + (R.after != null ? 'start to submit' : 'first open to last step (older link: no start time)') + '">' + fmtT(R.seconds) + (R.A && R.after == null ? '*' : '') + '</td>' +
@@ -428,9 +430,9 @@ $('bmk').href = 'javascript:(' + encodeURIComponent(canvasPoster.toString()) + '
 $('bmk').onclick = function (e) { e.preventDefault(); alert('Drag this link to your bookmarks bar, then click it on the quiz in Canvas.'); };
 
 $('csvBtn').onclick = function () {
-  var head = ['Canvas name', 'Name in link', 'Code', 'Tree edges', 'Needed', 'Points', 'Deducted', 'Mistakes', 'Algorithm', 'Weight', 'Refused', 'Answer key', 'Seconds', 'Seconds after last step', 'Steps', 'Started', 'Submitted', 'Flags', 'Link'];
+  var head = ['Canvas name', 'Name in link', 'Code', 'Tree edges', 'Needed', 'Points', 'Deducted', 'Mistakes', 'Algorithm', 'Sorted', 'Weight', 'Refused', 'Answer key', 'Seconds', 'Seconds after last step', 'Steps', 'Started', 'Submitted', 'Flags', 'Link'];
   var lines = [head].concat(RESULTS.map(function (R) {
-    return [R.canvas, R.linkName, R.code, R.correct, R.total, R.points, R.deducted, R.mistakes, R.alg, R.weight, R.refusedTxt, R.key, R.seconds, R.after, R.steps, R.started ? R.started.toISOString() : '', R.submitted ? R.submitted.toISOString() : '', R.flags.map(function (f) { return f.t; }).join('; '), R.link];
+    return [R.canvas, R.linkName, R.code, R.correct, R.total, R.points, R.deducted, R.mistakes, R.alg, R.sorted, R.weight, R.refusedTxt, R.key, R.seconds, R.after, R.steps, R.started ? R.started.toISOString() : '', R.submitted ? R.submitted.toISOString() : '', R.flags.map(function (f) { return f.t; }).join('; '), R.link];
   })).map(function (r) { return r.map(function (v) { v = v == null ? '' : String(v); return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }).join(','); });
   var blob = new Blob([lines.join('\n')], { type: 'text/csv' }), a = document.createElement('a');
   a.href = URL.createObjectURL(blob); a.download = 'mst-grades' + (csvName ? '-' + csvName.replace(/\.csv$/i, '') : '') + '.csv'; a.click();
