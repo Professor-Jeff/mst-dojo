@@ -12,7 +12,7 @@ explorer: state in the URL hash, sealed links, exam/per-student modes, saved
 work in Canvas iframes, demo links, instructor key, batch grader with a Canvas
 bookmarklet.
 
-**Live (once deployed):** https://professor-jeff.github.io/mst-dojo/ · grader: …/mst-dojo/grade.html
+**Live:** https://professor-jeff.github.io/mst-dojo/ · grader: https://professor-jeff.github.io/mst-dojo/grade.html
 
 ## The board
 
@@ -110,7 +110,7 @@ graphs may have ties; any valid tie-break is accepted.
 
 ## Deploying
 
-Not deployed yet. Plan: public repo `Professor-Jeff/mst-dojo`, Pages from
-`main` /, deploy = push to `main`. Changing `mst-core.js` or `dojo-core.js`
+Public repo `Professor-Jeff/mst-dojo`, Pages from `main` /: edit locally,
+commit, push to `main`; Pages redeploys within about a minute. Changing `mst-core.js` or `dojo-core.js`
 can change how submitted links replay or seal: keep rules, encoding and seal
 stable, or bump `v`.
