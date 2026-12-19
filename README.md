@@ -55,6 +55,10 @@ one-line reason and are **logged** with a category (not the lightest, cycle
 edge added, tree edge skipped, wrong queue push, dequeued too early, start
 vertex). Undo and Start over are allowed and logged.
 
+A running **Refused moves** count sits under the Skipped bin while working
+(practice, Test me and exam), with a line saying refusals stay in the record
+and can cost points on an exam.
+
 No component colouring on the board: seeing whether an edge closes a cycle
 (Kruskal) is part of what is tested. Practice graphs offer a **Color the
 trees** (Kruskal forest) / **Show the cut** (Prim crossing edges) view.

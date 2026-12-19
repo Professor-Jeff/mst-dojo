@@ -206,6 +206,7 @@
       <div class="total" id="treeTotal"></div>
       <div class="section-label">Skipped</div>
       <div class="drop" data-drop="skip" id="skipBin"></div>
+      <div class="total" id="refusedNote" aria-live="polite"></div>
     </section>
   </div>
 
@@ -532,6 +533,13 @@ function renderBoard() {
   // right
   $('treeBin').innerHTML = s.tree.length ? '<div class="col">' + s.tree.map(function (i, k) { return '<span class="row"><span class="n">' + (k + 1) + '.</span>' + chipHTML(i, '', 'span') + '</span>'; }).join('') + '</div>'
     : '<span class="empty">Edges you add go here, in order.</span>';
+  /* Running count of refused moves, shown while working (practice, Test me
+     and exam): every refusal stays in the record, Undo and Start over
+     included, so trying edges until one is accepted is visible.          */
+  var nRef = ops.filter(function (o) { return o.x; }).length;
+  $('refusedNote').hidden = playback || demo;
+  $('refusedNote').innerHTML = 'Refused moves: <b' + (nRef ? ' style="color:var(--bad)"' : '') + '>' + nRef + '</b>. ' +
+    (exam() ? 'Every refused move is recorded with your answer and can lower your score.' : 'Each one stays in the record, even after Undo or Start over; on an exam refused moves can cost points.');
   $('treeTotal').innerHTML = s.tree.length + ' of ' + (G.n - 1) + ' edges · total weight <b>' + weightOf(s) + '</b>' + (s.done ? ' · <b style="color:var(--ok)">spanning tree complete</b>' : '');
   $('skipBin').innerHTML = s.skipped.length ? '<div class="seq">' + s.skipped.map(function (i) { return chipHTML(i, '', 'span'); }).join('') + '</div>' : '<span class="empty">none yet</span>';
   $('sortBtn').style.display = prim() ? 'none' : '';
