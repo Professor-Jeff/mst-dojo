@@ -12,7 +12,7 @@ explorer: state in the URL hash, sealed links, exam/per-student modes, saved
 work in Canvas iframes, demo links, instructor key, batch grader with a Canvas
 bookmarklet.
 
-**Live:** https://professor-jeff.github.io/mst-dojo/ · grader: https://professor-jeff.github.io/mst-dojo/grade.html
+**Live:** https://professor-jeff.github.io/mst-dojo/ · grader: `grade.html`, kept locally (not published); open the file in a browser
 
 ## The board
 
@@ -127,7 +127,7 @@ graphs may have ties; any valid tie-break is accepted.
 - `mst-core.js`: generator, move rules (`judge`), replay, encoding, seals,
   demo runs, `analyze()` shared by playback and grader.
 - `dojo-core.js`: copied unchanged from the KS Dojo.
-- `grade.html`: batch grader (key required): Student Analysis CSV or pasted
+- `grade.html` (local only, not in this repository): batch grader (key required): Student Analysis CSV or pasted
   links → score, refused moves by kind, algorithm, weight, time, flags
   (edited, impossible moves, not exam, code/variant/name mismatch, wrong
   algorithm, duplicate link/graph/steps, fast, no slips, late) and CSV.
